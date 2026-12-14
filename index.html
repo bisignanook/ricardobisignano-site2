@@ -2065,6 +2065,12 @@
       #home-view .footer-grid { gap: 1rem; }
 
     }
+
+    /* Agenda sin funciones: no mostrar sección ni accesos de compra. */
+    html.no-upcoming-shows #home-view #funciones,
+    html.no-upcoming-shows #home-view a[href="#funciones"],
+    html.no-upcoming-shows #home-view .hero-actions,
+    html.no-upcoming-shows #home-view .mobile-buy { display: none !important; }
 </style>
 </head>
 <body>
@@ -2112,7 +2118,6 @@
 <div><h2 class="section-title black"><span class="agenda-desktop-title">Funciones y entradas</span><span class="agenda-mobile-title">Próximas fechas:</span></h2></div>
 </div>
 <div class="gig-list">
-<p class="agenda-empty" style="margin:0; padding:1rem 0; text-align:center;">Pronto, nuevas fechas.</p>
 </div>
 </div>
 </section>
@@ -2120,6 +2125,12 @@
   (() => {
     const agendaEntry = document.getElementById('funciones');
     const heroEntry = document.getElementById('inicio');
+    const hasUpcomingShows = Boolean(agendaEntry.querySelector('.gig'));
+    document.documentElement.classList.toggle('no-upcoming-shows', !hasUpcomingShows);
+    if (!hasUpcomingShows) {
+      document.documentElement.classList.remove('entry-agenda');
+      return;
+    }
     const mobile = window.matchMedia('(max-width: 700px)');
     function syncOrder() {
       if (mobile.matches) {
