@@ -27,8 +27,7 @@ jobs:
         shell: bash
         run: |
           python -m pip install --quiet --disable-pip-version-check yt-dlp
-          latest_id="$(yt-dlp --flat-playlist --playlist-end 1 --print id --no-warnings https://www.youtube.com/@Ricardo.Bisignano/videos)"
-          export latest_id
+          yt-dlp --flat-playlist --playlist-end 1 --dump-json --no-warnings https://www.youtube.com/@Ricardo.Bisignano/videos > "$RUNNER_TEMP/latest-youtube.json"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           for attempt in 1 2 3 4 5; do
@@ -36,23 +35,42 @@ jobs:
             git fetch origin main
             git reset --hard FETCH_HEAD
             python - <<'PY'
+          import ast
+          import html
+          import json
           import os
           import re
           from pathlib import Path
 
-          latest_id = os.environ["latest_id"].strip()
-          if not re.fullmatch(r"[A-Za-z0-9_-]{11}", latest_id):
-              raise SystemExit("ID de video inválido")
+          data = json.loads((Path(os.environ["RUNNER_TEMP"]) / "latest-youtube.json").read_text(encoding="utf-8"))
+          latest_id = data.get("id", "")
+          latest_title = data.get("title", "").strip()
+          if not re.fullmatch(r"[A-Za-z0-9_-]{11}", latest_id) or not latest_title:
+              raise SystemExit("Video más reciente inválido")
           path = Path("index.html")
           text = path.read_text(encoding="utf-8")
-          match = re.search(r"const channelVideos = \[(.*?)\];", text)
-          if not match:
-              raise SystemExit("No encontré channelVideos")
-          current = re.findall(r"'([^']+)'", match.group(1))
-          featured_id = "V5FKt_2jNw4"
-          videos = list(dict.fromkeys([featured_id, latest_id] + current))[:12]
-          replacement = "const channelVideos = [" + ",".join(repr(v) for v in videos) + "];"
-          new_text = text[:match.start()] + replacement + text[match.end():]
+          ids_match = re.search(r"(?m)^\s*const channelVideos = (\[[^\n]*\]);\s*$", text)
+          titles_match = re.search(r"(?m)^\s*const channelTitles = (\[[^\n]*\]);\s*$", text)
+          if not ids_match or not titles_match:
+              raise SystemExit("No encontré la lista de videos y títulos")
+          current = ast.literal_eval(ids_match.group(1))
+          titles = ast.literal_eval(titles_match.group(1))
+          if len(current) != len(titles):
+              raise SystemExit("Lista de videos y títulos desalineada")
+          known = dict(zip(current, titles))
+          known[latest_id] = known.get(latest_id, latest_title)
+          videos = list(dict.fromkeys([latest_id] + current))[:12]
+          video_titles = [known[v] for v in videos]
+          # Keep IDs, titles, and the initial poster synchronized; escape script markup.
+          def js_array(values):
+              return json.dumps(values, ensure_ascii=True, separators=(",", ":")).replace("<", r"\u003c")
+          new_text = re.sub(r"(?m)const channelVideos = \[[^\n]*\];(?=[ \t]*$)", lambda _: "const channelVideos = " + js_array(videos) + ";", text, count=1)
+          new_text = re.sub(r"(?m)const channelTitles = \[[^\n]*\];(?=[ \t]*$)", lambda _: "const channelTitles = " + js_array(video_titles) + ";", new_text, count=1)
+          new_text = re.sub(r'(id="channel-thumbnail"[^>]*src="https://i\.ytimg\.com/vi/)[A-Za-z0-9_-]{11}', lambda m: m.group(1) + latest_id, new_text, count=1)
+          new_text = re.sub(r'aria-label="Reproducir [^"]*"(?= class="channel-poster")', lambda _: 'aria-label="Reproducir ' + html.escape(video_titles[0], quote=True) + '"', new_text, count=1)
+          new_text = re.sub(r'(<noscript><a href="https://www\.youtube\.com/watch\?v=)[A-Za-z0-9_-]{11}', lambda m: m.group(1) + latest_id, new_text, count=1)
+          new_text = re.sub(r'(?<=;">)Ver [^<]+ en YouTube(?=</a></noscript>)', lambda _: "Ver " + html.escape(video_titles[0]) + " en YouTube", new_text, count=1)
+          new_text = re.sub(r'(id="video-count">)01 / \d+', lambda m: m.group(1) + f"01 / {len(videos):02}", new_text, count=1)
           if new_text != text:
               path.write_text(new_text, encoding="utf-8")
           PY
