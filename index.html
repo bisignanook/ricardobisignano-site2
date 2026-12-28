@@ -119,8 +119,14 @@
     .video-main iframe, .video-side iframe { width: 100%; height: 100%; border: 0; }
     .video-caption { margin-top: 1.2rem; color: rgba(255,255,255,.55); font-size: .82rem; }
     .channel-player { overflow:hidden; border:1px solid rgba(255,255,255,.16); border-radius:18px; background:#101820; box-shadow:0 24px 60px rgba(0,0,0,.18); }
-    .channel-screen { aspect-ratio:16/9; background:#000; }
+    .channel-screen { aspect-ratio:16/9; min-height:200px; background:#000; position:relative; overflow:hidden; }
     .channel-screen iframe { width:100%; height:100%; display:block; border:0; }
+    .channel-poster { position:absolute; inset:0; width:100%; height:100%; padding:0; margin:0; border:0; border-radius:0; background:#000; cursor:pointer; display:grid; place-items:center; isolation:isolate; }
+    .channel-poster img { position:absolute; inset:0; width:100%; height:100%; max-width:none; object-fit:contain; pointer-events:none; }
+    .channel-play-icon { z-index:1; width:72px; height:50px; border-radius:13px; display:grid; place-items:center; background:#e60000; color:#fff; box-shadow:0 3px 18px rgba(0,0,0,.35); transition:transform .15s,background .15s; pointer-events:none; }
+    .channel-play-icon svg { display:block; width:28px; height:28px; }
+    .channel-poster:hover .channel-play-icon { background:#ff0000; transform:scale(1.05); }
+    .channel-poster:focus-visible { outline:3px solid #fff; outline-offset:-5px; }
     .channel-controls { min-height:76px; display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:1.25rem; padding:1rem 1.2rem; }
     .player-arrow { width:44px; height:44px; display:grid; place-items:center; border:1px solid rgba(255,255,255,.22); border-radius:50%; color:#fff; background:transparent; cursor:pointer; transition:background .2s,border-color .2s; }
     .player-arrow:hover { background:var(--orange); border-color:var(--orange); }
@@ -207,7 +213,7 @@
       .video-side { display: none; }
       .video-main { aspect-ratio: 4/3; }
       .channel-player { border-radius:12px; }
-      .channel-screen { aspect-ratio:4/3; }
+      .channel-screen { aspect-ratio:16/9; min-height:200px; }
       .channel-controls { min-height:68px; gap:.7rem; padding:.75rem; }
       .player-arrow { width:40px; height:40px; }
       .player-progress { gap:.32rem; }
@@ -2183,7 +2189,13 @@
 <a class="btn btn-outline" href="https://www.youtube.com/@Ricardo.Bisignano" rel="noopener" target="_blank">Canal completo <i class="fa-brands fa-youtube"></i></a>
 </div>
 <div class="channel-player reveal">
-<div class="channel-screen"><iframe allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen="" id="channel-video" loading="lazy" src="https://www.youtube.com/embed/enbAp8qdrtA?rel=0&amp;modestbranding=1" title="Videos de Ricardo Bisignano"></iframe></div>
+<div class="channel-screen" id="channel-screen">
+<button aria-label="Reproducir Cantantes Líricas" class="channel-poster" id="channel-poster" type="button">
+<img alt="" decoding="async" id="channel-thumbnail" loading="lazy" src="https://i.ytimg.com/vi/enbAp8qdrtA/maxresdefault.jpg"/>
+<span aria-hidden="true" class="channel-play-icon"><svg viewBox="0 0 24 24" fill="currentColor" focusable="false"><path d="M8 4.5v15l13-7.5L8 4.5z"/></svg></span>
+</button>
+<noscript><a href="https://www.youtube.com/watch?v=enbAp8qdrtA" style="position:absolute;inset:0;display:grid;place-items:center;background:#000;color:#fff;">Ver Cantantes Líricas en YouTube</a></noscript>
+</div>
 <div class="channel-controls">
 <button aria-label="Video anterior" class="player-arrow" id="video-previous" type="button"><i class="fa-solid fa-arrow-left"></i></button>
 <div aria-label="Seleccionar video" class="player-progress" id="video-progress"></div>
@@ -2282,16 +2294,45 @@
     document.querySelectorAll('.reveal').forEach(element => observer.observe(element));
 
     const channelVideos = ['enbAp8qdrtA','V5FKt_2jNw4','BLP1qYb21HQ','mgwecMhNNtE','ik9U5Fe7h0Y','r2ao-fpUy88','HWz5htm6BmE','uF0v_gtMUPs','15VzU45AfA8','0rXPMk4u7bE','sfVU02ynAnE'];
-    const channelFrame = document.getElementById('channel-video');
+    const channelTitles = ['Cantantes Líricas','LOCO','¡¡¡CHAPEN!!','Canción improvisada: K-POP','Crowdwork cantado','Simpática','TANGO (versión extendida)','¿Dónde está la evolución?','CANCIONES IMPROVISADAS','Stand Up Ciudad Emergente 2015','Stand Up Ciudad Emergente 2013'];
+    const channelScreen = document.getElementById('channel-screen');
+    const channelPoster = document.getElementById('channel-poster');
+    const channelThumbnail = document.getElementById('channel-thumbnail');
     const channelProgress = document.getElementById('video-progress');
     const channelCount = document.getElementById('video-count');
     let channelIndex = 0;
-    function showChannelVideo(index, autoplay = true) {
+    function fallbackChannelThumbnail() {
+      if (channelThumbnail.src.endsWith('/maxresdefault.jpg')) {
+        channelThumbnail.src = `https://i.ytimg.com/vi/${channelVideos[channelIndex]}/hqdefault.jpg`;
+      }
+    }
+    channelThumbnail.addEventListener('error', fallbackChannelThumbnail);
+    channelThumbnail.addEventListener('load', () => {
+      if (channelThumbnail.naturalWidth < 480) fallbackChannelThumbnail();
+    });
+    function showChannelVideo(index) {
       channelIndex = (index + channelVideos.length) % channelVideos.length;
-      channelFrame.src = `https://www.youtube.com/embed/${channelVideos[channelIndex]}?rel=0&modestbranding=1${autoplay ? '&autoplay=1' : ''}`;
-      [...channelProgress.children].forEach((dot, dotIndex) => dot.classList.toggle('active', dotIndex === channelIndex));
+      channelPoster.setAttribute('aria-label', `Reproducir ${channelTitles[channelIndex]}`);
+      channelThumbnail.src = `https://i.ytimg.com/vi/${channelVideos[channelIndex]}/maxresdefault.jpg`;
+      if (channelThumbnail.complete && channelThumbnail.naturalWidth < 480) fallbackChannelThumbnail();
+      channelScreen.replaceChildren(channelPoster);
+      [...channelProgress.children].forEach((dot, dotIndex) => {
+        const active = dotIndex === channelIndex;
+        dot.classList.toggle('active', active);
+        dot.setAttribute('aria-current', active ? 'true' : 'false');
+      });
       channelCount.textContent = `${String(channelIndex + 1).padStart(2,'0')} / ${String(channelVideos.length).padStart(2,'0')}`;
     }
+    channelPoster.addEventListener('click', () => {
+      const player = document.createElement('iframe');
+      player.id = 'channel-video';
+      player.title = channelTitles[channelIndex] + ' — Ricardo Bisignano';
+      player.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+      player.allowFullscreen = true;
+      player.src = `https://www.youtube.com/embed/${channelVideos[channelIndex]}?autoplay=1&playsinline=1&rel=0`;
+      channelScreen.replaceChildren(player);
+      player.focus();
+    });
     channelVideos.forEach((_, index) => {
       const dot = document.createElement('button');
       dot.type = 'button';
@@ -2302,7 +2343,7 @@
     });
     document.getElementById('video-previous').addEventListener('click', () => showChannelVideo(channelIndex - 1));
     document.getElementById('video-next').addEventListener('click', () => showChannelVideo(channelIndex + 1));
-    showChannelVideo(0, false);
+    showChannelVideo(0);
 
     const photoGallery = document.getElementById('photo-gallery');
     const photoSlides = [...photoGallery.querySelectorAll('figure')];
