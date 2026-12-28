@@ -2597,7 +2597,7 @@
     document.body.style.overflow = 'hidden';
     dialog.showModal();
   }
-  document.querySelectorAll('#home-view img').forEach(photo => {
+  document.querySelectorAll('#home-view img:not(#channel-thumbnail)').forEach(photo => {
     photo.tabIndex = 0;
     photo.setAttribute('role', 'button');
     photo.setAttribute('aria-haspopup', 'dialog');
